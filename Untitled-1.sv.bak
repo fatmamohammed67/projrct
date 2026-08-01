@@ -1,0 +1,251 @@
+module tb;
+  logic [15:0] A, B;
+  logic [3:0]  ALU_FUN;
+  logic        CLK;
+  logic        Arith_Flag;
+  logic        Carry_Flag;
+  logic        Logic_Flag;
+  logic        CMP_Flag;
+  logic        Shift_Flag;
+  logic [15:0] ALU_OUT;
+  logic [15:0] expected_out;
+  logic        expected_arith;
+  logic        expected_carry;
+  logic        expected_logic;
+  logic        expected_cmp;
+  logic        expected_shift;
+  ALU_16B dut (
+    .A(A),
+    .B(B),
+    .ALU_FUN(ALU_FUN),
+    .CLK(CLK),
+    .Arith_Flag(Arith_Flag),
+    .Carry_Flag(Carry_Flag),
+    .Logic_Flag(Logic_Flag),
+    .CMP_Flag(CMP_Flag),
+    .Shift_Flag(Shift_Flag),
+    .ALU_OUT(ALU_OUT)
+  );
+  initial begin
+    CLK = 0;
+    forever #5 CLK = ~CLK;
+  end
+
+  task driver();
+
+    forever begin
+
+      @(posedge CLK);
+
+      A       = $urandom_range(0, 65535);
+      B       = $urandom_range(0, 65535);
+      ALU_FUN = $urandom_range(0, 14);
+
+    end
+endtask
+  task mon_in();
+
+    forever begin
+
+      @(posedge CLK);
+      $display("INPUT MONITOR");
+      $display("Time = %0t", $time);
+      $display("A = %0d", A);
+      $display("B = %0d", B);
+      $display("ALU_FUN = %b", ALU_FUN);
+
+    end
+
+  endtask
+  task mon_out();
+
+    forever begin
+
+      @(posedge CLK);
+
+      #1;
+
+      $display("OUTPUT MONITOR");
+      $display("ALU_OUT      = %0d", ALU_OUT);
+      $display("Arith_Flag   = %b", Arith_Flag);
+      $display("Carry_Flag   = %b", Carry_Flag);
+      $display("Logic_Flag   = %b", Logic_Flag);
+      $display("CMP_Flag     = %b", CMP_Flag);
+      $display("Shift_Flag   = %b", Shift_Flag);
+
+    end
+ endtask
+  task predictor();
+
+    forever begin
+
+      @(posedge CLK);
+
+      expected_out   = 16'b0;
+      expected_arith = 1'b0;
+      expected_carry = 1'b0;
+      expected_logic = 1'b0;
+      expected_cmp   = 1'b0;
+      expected_shift = 1'b0;
+
+      case(ALU_FUN)
+
+        4'b0000: begin
+          {expected_carry, expected_out} = A + B;
+          expected_arith = 1'b1;
+        end
+
+        4'b0001: begin
+          {expected_carry, expected_out} = A - B;
+          expected_arith = 1'b1;
+        end
+
+        4'b0010: begin
+          expected_out = A * B;
+          expected_arith = 1'b1;
+        end
+
+        4'b0011: begin
+          if (B != 0)
+            expected_out = A / B;
+          else
+            expected_out = 16'b0;
+
+          expected_arith = 1'b1;
+        end
+
+        4'b0100: begin
+          expected_out = A & B;
+          expected_logic = 1'b1;
+        end
+
+        4'b0101: begin
+          expected_out = A | B;
+          expected_logic = 1'b1;
+        end
+
+        4'b0110: begin
+          expected_out = ~(A & B);
+          expected_logic = 1'b1;
+        end
+
+        4'b0111: begin
+          expected_out = ~(A | B);
+          expected_logic = 1'b1;
+        end
+4'b1000: begin
+          expected_out = A ^ B;
+          expected_logic = 1'b1;
+        end
+
+        4'b1001: begin
+          expected_out = ~(A ^ B);
+          expected_logic = 1'b1;
+        end
+
+        4'b1010: begin
+          if (A == B)
+            expected_out = 16'b1;
+          else
+            expected_out = 16'b0;
+
+          expected_cmp = 1'b1;
+        end
+
+        4'b1011: begin
+          if (A > B)
+            expected_out = 16'b10;
+          else
+            expected_out = 16'b0;
+
+          expected_cmp = 1'b1;
+        end
+
+        4'b1100: begin
+          if (A < B)
+            expected_out = 16'b11;
+          else
+            expected_out = 16'b0;
+
+          expected_cmp = 1'b1;
+        end
+
+        4'b1101: begin
+          expected_out = A >> 1;
+          expected_shift = 1'b1;
+        end
+
+        4'b1110: begin
+          expected_out = A << 1;
+          expected_shift = 1'b1;
+        end
+
+        default: begin
+          expected_out   = 16'b0;
+          expected_arith = 1'b0;
+          expected_carry = 1'b0;
+          expected_logic = 1'b0;
+          expected_cmp   = 1'b0;
+          expected_shift = 1'b0;
+        end
+
+      endcase
+
+    end
+
+  endtask
+  task check();
+
+    forever begin
+
+      @(posedge CLK);
+
+      #1;
+
+      if (ALU_OUT      !== expected_out   ||
+          Arith_Flag   !== expected_arith ||
+          Carry_Flag   !== expected_carry ||
+          Logic_Flag   !== expected_logic ||
+          CMP_Flag     !== expected_cmp   ||
+          Shift_Flag   !== expected_shift) begin
+
+        $display("** ERROR **");
+        $display("Time = %0t", $time);
+
+        $display("A       = %0d", A);
+        $display("B       = %0d", B);
+        $display("ALU_FUN = %b", ALU_FUN);
+
+        $display("Expected OUT = %0d", expected_out);
+        $display("Actual OUT   = %0d", ALU_OUT);
+
+        $display("*******");
+
+      end
+
+      else begin
+
+        $display("PASS");
+   $display("Time = %0t | A=%0d B=%0d FUN=%b OUT=%0d",
+  $time, A, B, ALU_FUN, ALU_OUT);
+
+      end
+end
+endtask
+  initial begin
+    A       = 0;
+    B       = 0;
+    ALU_FUN = 0;
+    fork
+
+      driver();
+      mon_in();
+      mon_out();
+      predictor();
+      check();
+join
+#3000;
+ $finish;
+ end
+
+endmodule
